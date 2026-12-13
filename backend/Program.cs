@@ -12,15 +12,32 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add JWT settings from configuration
-var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>();
-if (jwtSettings == null)
-    throw new InvalidOperationException("JwtSettings configuration is missing.");
+// Require secrets from local User Secrets or deployment configuration.
+var jwtSettings = builder.Configuration.GetSection("JwtSettings").Get<JwtSettings>()
+    ?? throw new InvalidOperationException("JwtSettings configuration is missing.");
+
+if (string.IsNullOrWhiteSpace(jwtSettings.Secret) || Encoding.UTF8.GetByteCount(jwtSettings.Secret) < 32)
+{
+    throw new InvalidOperationException(
+        "JwtSettings:Secret must be configured with at least 32 bytes. " +
+        "Use .NET User Secrets for development or the JwtSettings__Secret environment variable.");
+}
+
+if (string.IsNullOrWhiteSpace(jwtSettings.Issuer) || string.IsNullOrWhiteSpace(jwtSettings.Audience))
+{
+    throw new InvalidOperationException("JwtSettings:Issuer and JwtSettings:Audience must be configured.");
+}
 
 builder.Services.AddSingleton(jwtSettings);
 
-// Add DbContext
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "ConnectionStrings:DefaultConnection is required. " +
+        "Use .NET User Secrets for development or the ConnectionStrings__DefaultConnection environment variable.");
+}
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(connectionString)
 );
